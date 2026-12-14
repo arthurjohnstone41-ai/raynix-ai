@@ -1,0 +1,6 @@
+{
+  "name": "Raynix AI",
+  "description": "Turn Every Missed Lead Into a Booked Customer. AI-powered voice and WhatsApp receptionist for small and medium-sized businesses.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

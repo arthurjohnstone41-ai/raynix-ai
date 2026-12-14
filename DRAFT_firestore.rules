@@ -1,0 +1,443 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'arthurjohnstone41@gmail.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBusinessOwner(businessId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/businesses/$(businessId)) &&
+        get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid;
+    }
+
+    // 3. Validation Blueprints (Anti-Update-Gap)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'activeBusinessId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        data.role in ['owner', 'employee'] &&
+        (!('activeBusinessId' in data) || (data.activeBusinessId is string && data.activeBusinessId.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBusiness(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'industry', 'planId', 'isDemo', 'suspended',
+          'onboardingStep', 'onboardingCompleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'industry', 'phone', 'email', 'address', 'description',
+          'isDemo', 'suspended', 'onboardingStep', 'onboardingCompleted', 'planId',
+          'aiConfig', 'bookingRules', 'integrations', 'usage', 'notificationsConfig',
+          'hours', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.industry is string && data.industry.size() <= 80 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        data.isDemo is bool &&
+        data.suspended is bool &&
+        data.onboardingStep is int && data.onboardingStep >= 1 && data.onboardingStep <= 11 &&
+        data.onboardingCompleted is bool &&
+        data.planId in ['starter', 'business', 'professional'] &&
+        (!('aiConfig' in data) || data.aiConfig is map) &&
+        (!('bookingRules' in data) || data.bookingRules is map) &&
+        (!('integrations' in data) || data.integrations is map) &&
+        (!('usage' in data) || data.usage is map) &&
+        (!('notificationsConfig' in data) || data.notificationsConfig is map) &&
+        (!('hours' in data) || data.hours is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKnowledgeItem(data, businessId) {
+      return data.keys().hasAll(['businessId', 'type', 'title', 'content', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'type', 'title', 'content', 'category', 'price', 'durationMin', 'fileName', 'createdAt', 'updatedAt']) &&
+        data.businessId == businessId &&
+        isValidId(data.businessId) &&
+        data.type in ['service', 'faq', 'policy', 'product', 'document', 'instruction'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.content is string && data.content.size() <= 4000 &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+        (!('price' in data) || data.price is number) &&
+        (!('durationMin' in data) || data.durationMin is int) &&
+        (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 200)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, businessId) {
+      return data.keys().hasAll(['businessId', 'name', 'phone', 'leadStatus', 'consentRecorded', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'name', 'phone', 'email', 'leadStatus', 'notes', 'source', 'consentRecorded', 'createdAt', 'updatedAt']) &&
+        data.businessId == businessId &&
+        isValidId(data.businessId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        data.leadStatus in ['new_lead', 'contacted', 'interested', 'appointment_booked', 'converted', 'lost'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+        (!('source' in data) || data.source in ['phone', 'whatsapp', 'manual']) &&
+        data.consentRecorded is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, businessId) {
+      return data.keys().hasAll(['businessId', 'customerName', 'serviceName', 'date', 'time', 'durationMin', 'status', 'source', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'businessId', 'customerId', 'customerName', 'customerPhone', 'serviceName',
+          'servicePrice', 'durationMin', 'staffName', 'date', 'time', 'status',
+          'source', 'notes', 'reminderSent', 'createdAt', 'updatedAt'
+        ]) &&
+        data.businessId == businessId &&
+        isValidId(data.businessId) &&
+        (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 40)) &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 120 &&
+        (!('servicePrice' in data) || data.servicePrice is number) &&
+        data.durationMin is int && data.durationMin >= 5 && data.durationMin <= 480 &&
+        (!('staffName' in data) || (data.staffName is string && data.staffName.size() <= 120)) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.time is string && data.time.size() <= 10 &&
+        data.status in ['confirmed', 'rescheduled', 'cancelled', 'completed'] &&
+        data.source in ['phone', 'whatsapp', 'manual'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        (!('reminderSent' in data) || data.reminderSent is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, businessId) {
+      return data.keys().hasAll(['businessId', 'channel', 'customerName', 'customerPhone', 'status', 'summary', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'businessId', 'channel', 'customerId', 'customerName', 'customerPhone',
+          'status', 'summary', 'escalationReason', 'assignedStaffName', 'durationSec',
+          'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.businessId == businessId &&
+        isValidId(data.businessId) &&
+        data.channel in ['voice', 'whatsapp'] &&
+        (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 128)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerPhone is string && data.customerPhone.size() <= 40 &&
+        data.status in ['ai_active', 'human_handoff', 'resolved', 'missed', 'callback_requested'] &&
+        data.summary is string && data.summary.size() <= 1000 &&
+        (!('escalationReason' in data) || (data.escalationReason is string && data.escalationReason.size() <= 500)) &&
+        (!('assignedStaffName' in data) || (data.assignedStaffName is string && data.assignedStaffName.size() <= 120)) &&
+        (!('durationSec' in data) || data.durationSec is int) &&
+        (!('isDemo' in data) || data.isDemo is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, conversationId) {
+      return data.keys().hasAll(['conversationId', 'sender', 'senderName', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['conversationId', 'sender', 'senderName', 'text', 'createdAt']) &&
+        data.conversationId == conversationId &&
+        isValidId(data.conversationId) &&
+        data.sender in ['customer', 'ai', 'human'] &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 4000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStaffMember(data, businessId) {
+      return data.keys().hasAll(['businessId', 'name', 'email', 'department', 'available', 'createdAt']) &&
+        data.keys().hasOnly(['businessId', 'name', 'email', 'phone', 'department', 'role', 'available', 'createdAt']) &&
+        data.businessId == businessId &&
+        isValidId(data.businessId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        data.department is string && data.department.size() <= 80 &&
+        (!('role' in data) || (data.role is string && data.role.size() <= 60)) &&
+        data.available is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, businessId) {
+      return data.keys().hasAll(['businessId', 'type', 'title', 'body', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['businessId', 'type', 'title', 'body', 'read', 'createdAt']) &&
+        data.businessId == businessId &&
+        isValidId(data.businessId) &&
+        data.type in ['booking', 'missed_call', 'new_lead', 'escalation', 'cancellation'] &&
+        data.title is string && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 500 &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSubscriptionPlan(data, planId) {
+      return data.keys().hasAll(['id', 'name', 'priceMonthly', 'callMinutesLimit', 'aiInteractionsLimit', 'whatsappMessagesLimit', 'maxEmployees', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'priceMonthly', 'callMinutesLimit', 'aiInteractionsLimit', 'whatsappMessagesLimit', 'maxEmployees', 'features', 'updatedAt']) &&
+        data.id == planId &&
+        data.id in ['starter', 'business', 'professional'] &&
+        data.name is string && data.name.size() <= 80 &&
+        data.priceMonthly is number && data.priceMonthly >= 0 &&
+        data.callMinutesLimit is int && data.callMinutesLimit >= 0 &&
+        data.aiInteractionsLimit is int && data.aiInteractionsLimit >= 0 &&
+        data.whatsappMessagesLimit is int && data.whatsappMessagesLimit >= 0 &&
+        data.maxEmployees is int && data.maxEmployees >= 1 &&
+        (!('features' in data) || (data.features is list && data.features.size() <= 15 && (data.features.size() == 0 || data.features[0] is string))) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['businessId', 'ownerId', 'businessName', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['businessId', 'ownerId', 'businessName', 'subject', 'message', 'status', 'adminNotes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        data.businessName is string && data.businessName.size() <= 120 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+        data.status in ['open', 'in_progress', 'resolved'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'activeBusinessId', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /subscriptionPlans/{planId} {
+      allow get: if isValidId(planId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(planId) && isAdmin() && isValidSubscriptionPlan(incoming(), planId) && incoming().updatedAt == request.time;
+      allow update: if isValidId(planId) && isAdmin() && isValidSubscriptionPlan(incoming(), planId) && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'priceMonthly', 'callMinutesLimit', 'aiInteractionsLimit', 'whatsappMessagesLimit', 'maxEmployees', 'features', 'updatedAt']);
+      allow delete: if isValidId(planId) && isAdmin();
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid);
+      allow create: if isValidId(ticketId) && isVerified() && isValidSupportTicket(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/businesses/$(incoming().businessId)) &&
+        get(/databases/$(database)/documents/businesses/$(incoming().businessId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(ticketId) && isVerified() && isValidSupportTicket(incoming()) && (
+        isAdmin() ||
+        (existing().ownerId == request.auth.uid &&
+          existing().status != 'resolved' &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().businessId == existing().businessId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'message', 'updatedAt']))
+      );
+      allow delete: if isValidId(ticketId) && isAdmin();
+    }
+
+    match /businesses/{businessId} {
+      allow get: if isValidId(businessId) && (isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid);
+      allow create: if isValidId(businessId) && isVerified() && isValidBusiness(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().suspended == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(businessId) && isVerified() && isValidBusiness(incoming()) && (
+        isAdmin() ||
+        (existing().ownerId == request.auth.uid &&
+          existing().suspended == false &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().suspended == existing().suspended &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'industry', 'phone', 'email', 'address', 'description',
+              'onboardingStep', 'onboardingCompleted', 'planId',
+              'aiConfig', 'bookingRules', 'integrations', 'usage',
+              'notificationsConfig', 'hours', 'updatedAt'
+            ])
+          ))
+      );
+      allow delete: if isValidId(businessId) && (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid));
+
+      match /knowledge/{itemId} {
+        allow get: if isValidId(businessId) && isValidId(itemId) && (isAdmin() || isBusinessOwner(businessId));
+        allow list: if isAdmin() || isBusinessOwner(businessId);
+        allow create: if isValidId(businessId) && isValidId(itemId) && (isAdmin() || isBusinessOwner(businessId)) &&
+          isValidKnowledgeItem(incoming(), businessId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(itemId) && isValidKnowledgeItem(incoming(), businessId) && (
+          isAdmin() ||
+          (isBusinessOwner(businessId) &&
+            incoming().businessId == existing().businessId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['type', 'title', 'content', 'category', 'price', 'durationMin', 'fileName', 'updatedAt']))
+        );
+        allow delete: if isValidId(businessId) && isValidId(itemId) && (isAdmin() || isBusinessOwner(businessId));
+      }
+
+      match /customers/{customerId} {
+        allow get: if isValidId(businessId) && isValidId(customerId) && (isAdmin() || isBusinessOwner(businessId));
+        allow list: if isAdmin() || isBusinessOwner(businessId);
+        allow create: if isValidId(businessId) && isValidId(customerId) && (isAdmin() || isBusinessOwner(businessId)) &&
+          isValidCustomer(incoming(), businessId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(customerId) && isValidCustomer(incoming(), businessId) && (
+          isAdmin() ||
+          (isBusinessOwner(businessId) &&
+            incoming().businessId == existing().businessId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'leadStatus', 'notes', 'source', 'consentRecorded', 'updatedAt']))
+        );
+        allow delete: if isValidId(businessId) && isValidId(customerId) && (isAdmin() || isBusinessOwner(businessId));
+      }
+
+      match /appointments/{appointmentId} {
+        allow get: if isValidId(businessId) && isValidId(appointmentId) && (isAdmin() || isBusinessOwner(businessId));
+        allow list: if isAdmin() || isBusinessOwner(businessId);
+        allow create: if isValidId(businessId) && isValidId(appointmentId) && (isAdmin() || isBusinessOwner(businessId)) &&
+          isValidAppointment(incoming(), businessId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(appointmentId) && isValidAppointment(incoming(), businessId) && (
+          isAdmin() ||
+          (isBusinessOwner(businessId) &&
+            !(existing().status in ['cancelled', 'completed']) &&
+            incoming().businessId == existing().businessId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'durationMin', 'staffName', 'status', 'notes', 'reminderSent', 'updatedAt']))
+        );
+        allow delete: if isValidId(businessId) && isValidId(appointmentId) && (isAdmin() || isBusinessOwner(businessId));
+      }
+
+      match /conversations/{conversationId} {
+        allow get: if isValidId(businessId) && isValidId(conversationId) && (isAdmin() || isBusinessOwner(businessId));
+        allow list: if isAdmin() || isBusinessOwner(businessId);
+        allow create: if isValidId(businessId) && isValidId(conversationId) && (isAdmin() || isBusinessOwner(businessId)) &&
+          isValidConversation(incoming(), businessId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(conversationId) && isValidConversation(incoming(), businessId) && (
+          isAdmin() ||
+          (isBusinessOwner(businessId) &&
+            incoming().businessId == existing().businessId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summary', 'escalationReason', 'assignedStaffName', 'durationSec', 'updatedAt']))
+        );
+        allow delete: if isValidId(businessId) && isValidId(conversationId) && (isAdmin() || isBusinessOwner(businessId));
+
+        match /messages/{messageId} {
+          allow get: if isValidId(businessId) && isValidId(conversationId) && isValidId(messageId) && (isAdmin() || isBusinessOwner(businessId));
+          allow list: if isAdmin() || isBusinessOwner(businessId);
+          allow create: if isValidId(businessId) && isValidId(conversationId) && isValidId(messageId) && (isAdmin() || isBusinessOwner(businessId)) &&
+            isValidMessage(incoming(), conversationId) &&
+            incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isValidId(businessId) && isValidId(conversationId) && isValidId(messageId) && isAdmin();
+        }
+      }
+
+      match /staff/{staffId} {
+        allow get: if isValidId(businessId) && isValidId(staffId) && (isAdmin() || isBusinessOwner(businessId));
+        allow list: if isAdmin() || isBusinessOwner(businessId);
+        allow create: if isValidId(businessId) && isValidId(staffId) && (isAdmin() || isBusinessOwner(businessId)) &&
+          isValidStaffMember(incoming(), businessId) &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(staffId) && isValidStaffMember(incoming(), businessId) && (
+          isAdmin() ||
+          (isBusinessOwner(businessId) &&
+            incoming().businessId == existing().businessId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'department', 'role', 'available']))
+        );
+        allow delete: if isValidId(businessId) && isValidId(staffId) && (isAdmin() || isBusinessOwner(businessId));
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(businessId) && isValidId(notificationId) && (isAdmin() || isBusinessOwner(businessId));
+        allow list: if isAdmin() || isBusinessOwner(businessId);
+        allow create: if isValidId(businessId) && isValidId(notificationId) && (isAdmin() || isBusinessOwner(businessId)) &&
+          isValidNotification(incoming(), businessId) &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(notificationId) && isValidNotification(incoming(), businessId) && (
+          isAdmin() ||
+          (isBusinessOwner(businessId) &&
+            incoming().businessId == existing().businessId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+        );
+        allow delete: if isValidId(businessId) && isValidId(notificationId) && (isAdmin() || isBusinessOwner(businessId));
+      }
+    }
+  }
+}

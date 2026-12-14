@@ -1,0 +1,252 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated business owner, staff member, or platform administrator profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["owner", "employee"] },
+        "activeBusinessId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Small or medium business workspace with AI receptionist configuration, integrations, and usage.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "industry": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "isDemo": { "type": "boolean" },
+        "suspended": { "type": "boolean" },
+        "onboardingStep": { "type": "integer" },
+        "onboardingCompleted": { "type": "boolean" },
+        "planId": { "type": "string", "enum": ["starter", "business", "professional"] },
+        "aiConfig": { "type": "object" },
+        "bookingRules": { "type": "object" },
+        "integrations": { "type": "object" },
+        "usage": { "type": "object" },
+        "notificationsConfig": { "type": "object" },
+        "hours": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "industry", "planId", "isDemo", "suspended", "onboardingStep", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "KnowledgeItem": {
+      "title": "Knowledge Base Item",
+      "description": "Approved business service, price, FAQ, policy, product, or instruction used to ground the AI receptionist.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["service", "faq", "policy", "product", "document", "instruction"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "durationMin": { "type": "integer" },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "type", "title", "content", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer CRM Record",
+      "description": "Captured lead or customer profile with CRM status and consent flag.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "leadStatus": { "type": "string", "enum": ["new_lead", "contacted", "interested", "appointment_booked", "converted", "lost"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "source": { "type": "string", "enum": ["phone", "whatsapp", "manual"] },
+        "consentRecorded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "phone", "leadStatus", "consentRecorded", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled service appointment booked via AI phone, WhatsApp, or staff.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "serviceName": { "type": "string", "maxLength": 120 },
+        "servicePrice": { "type": "number" },
+        "durationMin": { "type": "integer" },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["confirmed", "rescheduled", "cancelled", "completed"] },
+        "source": { "type": "string", "enum": ["phone", "whatsapp", "manual"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "reminderSent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "customerName", "serviceName", "date", "time", "durationMin", "status", "source", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Phone call log or WhatsApp thread with human handoff status.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["voice", "whatsapp"] },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["ai_active", "human_handoff", "resolved", "missed", "callback_requested"] },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "escalationReason": { "type": "string", "maxLength": 500 },
+        "assignedStaffName": { "type": "string", "maxLength": 120 },
+        "durationSec": { "type": "integer" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "channel", "customerName", "customerPhone", "status", "summary", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Conversation Message",
+      "description": "Individual message or voice transcript turn inside a conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "sender": { "type": "string", "enum": ["customer", "ai", "human"] },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "text": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "sender", "senderName", "text", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "Staff Member",
+      "description": "Business employee eligible for call transfers, routing, and appointments.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "department": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "maxLength": 60 },
+        "available": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "email", "department", "available", "createdAt"]
+    },
+    "SubscriptionPlan": {
+      "title": "Subscription Plan",
+      "description": "Configurable SaaS pricing tier managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 80 },
+        "priceMonthly": { "type": "number" },
+        "callMinutesLimit": { "type": "integer" },
+        "aiInteractionsLimit": { "type": "integer" },
+        "whatsappMessagesLimit": { "type": "integer" },
+        "maxEmployees": { "type": "integer" },
+        "features": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "priceMonthly", "callMinutesLimit", "aiInteractionsLimit", "whatsappMessagesLimit", "maxEmployees", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "Support Ticket",
+      "description": "Business owner support request reviewed in Super Admin console.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "businessName", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "Notification",
+      "description": "Business owner alert for missed calls, new leads, bookings, and escalations.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["booking", "missed_call", "new_lead", "escalation", "cancellation"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "type", "title", "body", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and active workspace selection."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Business profile, AI receptionist settings, integration config, and usage."
+    },
+    "/businesses/{businessId}/knowledge/{itemId}": {
+      "schema": { "$ref": "#/entities/KnowledgeItem" },
+      "description": "Business-isolated knowledge base entries."
+    },
+    "/businesses/{businessId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Business-isolated CRM contacts and leads."
+    },
+    "/businesses/{businessId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Business-isolated appointment bookings."
+    },
+    "/businesses/{businessId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Business-isolated call logs and WhatsApp threads."
+    },
+    "/businesses/{businessId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Messages and voice transcript turns within a conversation."
+    },
+    "/businesses/{businessId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Business employees for routing and calendar scheduling."
+    },
+    "/businesses/{businessId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Business notifications and alerts."
+    },
+    "/subscriptionPlans/{planId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPlan" },
+      "description": "SaaS subscription tiers configurable by Super Admin."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support tickets submitted by business owners."
+    }
+  }
+}
